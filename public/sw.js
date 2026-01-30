@@ -3,13 +3,14 @@ const CACHE_NAME = 'meditation-timer-v1';
 
 // キャッシュするファイル
 const urlsToCache = [
-  '/',
-  '/index.html',
-  '/timer1.mp3',
-  '/timer10.mp3',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/manifest.json'
+  './',
+  './index.html',
+  './timer1.mp3',
+  './timer10.mp3',
+  './alarm.mp3',
+  './icon-192.png',
+  './icon-512.png',
+  './manifest.json'
 ];
 
 // インストール時の処理
