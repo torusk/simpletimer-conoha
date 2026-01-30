@@ -1,0 +1,9 @@
+{
+  "name": "simple-meditation-timer",
+  "version": "1.0.0",
+  "description": "Simple meditation timer with one-time alarm",
+  "scripts": {
+    "build": "echo 'No build step required'"
+  },
+  "dependencies": {}
+}
