@@ -1,6 +1,6 @@
 {
-  "name": "Meditation Timer",
-  "short_name": "Timer",
+  "name": "simpletimer-conoha",
+  "short_name": "SimpleTimer",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#f0f0f0",

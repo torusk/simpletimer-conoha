@@ -1,4 +1,4 @@
-# Simple Meditation Timer
+# simpletimer-conoha
 
 文字や数字を一切排除した、「ボタンひとつだけ」の究極にシンプルな瞑想タイマーです。
 
