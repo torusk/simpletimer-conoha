@@ -7,7 +7,6 @@ const urlsToCache = [
   './index.html',
   './timer1.mp3',
   './timer10.mp3',
-  './alarm.mp3',
   './icon-192.png',
   './icon-512.png',
   './manifest.json'
