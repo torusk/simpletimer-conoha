@@ -230,220 +230,139 @@
     const button = document.querySelector(".timer-button");
     const timer1Sound = document.getElementById("timer1Sound");
     const timer10Sound = document.getElementById("timer10Sound");
-    const interval = 5 * 60 * 1000; // 5分間隔（デバッグ時は短くできます）
-    let phase = 0;
-    let timeoutId;
+
+    const PHASE_DURATION = 5 * 60 * 1000; // 5分
+    const TOTAL_PHASES = 3;
+
+    let timerId = null;
     let wakeLock = null;
     let audioInitialized = false;
 
-    // Androidでの音声再生を確実にするための初期化
+    // 音声初期化（ユーザー操作が必要な環境向け）
     function initAudio() {
-      // すでに初期化済みなら何もしない
       if (audioInitialized) return;
-
-      // タイマー開始時に音声が再生できるようにする
-      // 短い無音を再生することでユーザーインタラクションフラグを立てる
-      timer1Sound.volume = 0.01;
-      timer10Sound.volume = 0.01;
-
-      const playPromise1 = timer1Sound.play();
-      if (playPromise1 !== undefined) {
-        playPromise1
-          .then(() => {
-            timer1Sound.pause();
-            timer1Sound.currentTime = 0;
-            timer1Sound.volume = 1.0;
-          })
-          .catch(e => console.log("Audio initialization deferred"));
-      }
-
-      const playPromise2 = timer10Sound.play();
-      if (playPromise2 !== undefined) {
-        playPromise2
-          .then(() => {
-            timer10Sound.pause();
-            timer10Sound.currentTime = 0;
-            timer10Sound.volume = 1.0;
-          })
-          .catch(e => console.log("Audio initialization deferred"));
-      }
-
+      [timer1Sound, timer10Sound].forEach(audio => {
+        audio.play().then(() => {
+          audio.pause();
+          audio.currentTime = 0;
+        }).catch(() => { });
+      });
       audioInitialized = true;
     }
 
-    // タイマー開始関数
-    function startTimer() {
-      initAudio(); // 音声初期化
-
-      const endTime = Date.now() + interval;
-      // タイマー情報をローカルストレージに保存
-      localStorage.setItem(
-        "timerData",
-        JSON.stringify({
-          endTime,
-          phase: phase + 1,
-          startTime: Date.now()
-        })
-      );
-
-      container.className = `timer-container active-phase${phase + 1}`;
-      timeoutId = setTimeout(handleTimerEnd, interval);
-      maintainWakeLock();
-    }
-
-    // アラームを鳴らす関数
-    function playAlarmSound() {
-      return new Promise((resolve) => {
-        // 現在再生中の音声をすべて停止
-        timer1Sound.pause();
-        timer1Sound.currentTime = 0;
-        timer10Sound.pause();
-        timer10Sound.currentTime = 0;
-
-        // フェーズに応じた音を選択
-        const soundToPlay = (phase === 2) ? timer10Sound : timer1Sound;
-
-        // 音声再生完了時のイベントハンドラを設定
-        const onEnded = () => {
-          soundToPlay.removeEventListener('ended', onEnded);
-          resolve();
-        };
-
-        soundToPlay.addEventListener('ended', onEnded);
-
-        // 音量を最大に設定
-        soundToPlay.volume = 1.0;
-
-        // 音声を再生
-        const playPromise = soundToPlay.play();
-
-        if (playPromise !== undefined) {
-          playPromise.catch(error => {
-            console.error("音声再生エラー:", error);
-            // エラーの場合も完了とみなす
-            resolve();
-          });
-        }
-      });
-    }
-
-    // アラーム処理
-    function triggerAlarm() {
-      // ボタンを点滅させる
-      container.classList.add("alarm");
-
-      // 音を鳴らす
-      playAlarmSound().then(() => {
-        console.log("音声再生完了");
-      });
-
-      // 2秒後にアラームスタイルを解除
-      setTimeout(() => container.classList.remove("alarm"), 2000);
-    }
-
-    // タイマー終了時の処理
-    function handleTimerEnd() {
-      triggerAlarm();
-      phase++;
-
-      if (phase < 3) {
-        setTimeout(startTimer, 2000);
-      } else {
-        setTimeout(resetTimer, 2000);
-      }
-    }
-
-    // タイマーリセット
-    function resetTimer() {
+    function updateUI(phase) {
       container.className = "timer-container";
-      localStorage.removeItem("timerData");
-      if (wakeLock) {
-        try {
-          wakeLock.release();
-        } catch (e) {
-          console.error('WakeLock release error:', e);
+      if (phase > 0) {
+        container.classList.add(`active-phase${Math.min(phase, TOTAL_PHASES)}`);
+        if (phase > TOTAL_PHASES) {
+          container.classList.add("alarm");
         }
       }
-      wakeLock = null;
-      phase = 0;
     }
 
-    // 画面をオンに保つ
+    function startTimer(startTime = Date.now()) {
+      initAudio();
+      maintainWakeLock();
+
+      localStorage.setItem("timerData", JSON.stringify({ startTime }));
+
+      function tick() {
+        const elapsed = Date.now() - startTime;
+        const currentPhase = Math.floor(elapsed / PHASE_DURATION) + 1;
+
+        // フェーズの切り替わりで音を鳴らす
+        const storedData = JSON.parse(localStorage.getItem("timerData") || "{}");
+        const lastSoundPhase = storedData.lastSoundPhase || 0;
+
+        if (currentPhase > lastSoundPhase && lastSoundPhase < TOTAL_PHASES) {
+          if (currentPhase === TOTAL_PHASES) {
+            // 15分終了時
+            timer10Sound.play();
+            updateUI(TOTAL_PHASES + 1); // 点滅
+            localStorage.setItem("timerData", JSON.stringify({ startTime, lastSoundPhase: currentPhase }));
+            // 15分経過したら監視を止めるが、リセットはユーザー操作を待つ
+            clearTimeout(timerId);
+            return;
+          } else {
+            // 5分、10分経過時
+            timer1Sound.play();
+            updateUI(currentPhase);
+            localStorage.setItem("timerData", JSON.stringify({ startTime, lastSoundPhase: currentPhase }));
+          }
+        } else if (lastSoundPhase === 0) {
+          updateUI(1);
+        }
+
+        timerId = setTimeout(tick, 200);
+      }
+      tick();
+    }
+
+    function resetTimer() {
+      clearTimeout(timerId);
+      localStorage.removeItem("timerData");
+      updateUI(0);
+      if (wakeLock) {
+        wakeLock.release().then(() => wakeLock = null).catch(() => { });
+      }
+    }
+
     async function maintainWakeLock() {
       try {
         if ('wakeLock' in navigator && !wakeLock) {
           wakeLock = await navigator.wakeLock.request("screen");
-          wakeLock.addEventListener("release", () => {
-            console.log('WakeLock released');
-            wakeLock = null;
-          });
         }
       } catch (err) {
         console.error("Wake Lock Error:", err);
       }
     }
 
-    // ボタンクリックイベント
     button.addEventListener("click", () => {
-      // 初期状態の場合、タイマーを開始
-      if (phase === 0) {
+      const isRunning = !!localStorage.getItem("timerData");
+      if (!isRunning) {
         startTimer();
+      } else {
+        // 動作中にクリックしても無視（誤操作防止）
+        // 終了後のアラーム点滅中にクリックしたらリセット
+        const storedData = JSON.parse(localStorage.getItem("timerData") || "{}");
+        if (storedData.lastSoundPhase >= TOTAL_PHASES) {
+          resetTimer();
+        }
       }
     });
 
-    // 長押しリセット機能
+    // 長押しリセット
     let pressTimer;
-
-    // 長押し検出開始
-    function startLongPressTimer(e) {
+    const startLongPress = () => {
       pressTimer = setTimeout(() => {
-        // 長押し時の視覚的フィードバック
         container.classList.add("alarm");
         setTimeout(() => {
           resetTimer();
           container.classList.remove("alarm");
         }, 500);
-      }, 2000); // 2秒の長押しでリセット
-    }
+      }, 2000);
+    };
+    const cancelLongPress = () => clearTimeout(pressTimer);
 
-    // 長押し検出キャンセル
-    function cancelLongPressTimer(e) {
-      clearTimeout(pressTimer);
-    }
+    button.addEventListener("mousedown", startLongPress);
+    button.addEventListener("touchstart", startLongPress, { passive: true });
+    button.addEventListener("mouseup", cancelLongPress);
+    button.addEventListener("touchend", cancelLongPress);
 
-    // 長押し検出イベント
-    button.addEventListener("mousedown", startLongPressTimer);
-    button.addEventListener("touchstart", startLongPressTimer, { passive: true });
-    button.addEventListener("mouseup", cancelLongPressTimer);
-    button.addEventListener("touchend", cancelLongPressTimer);
-    button.addEventListener("mouseleave", cancelLongPressTimer);
-    button.addEventListener("touchcancel", cancelLongPressTimer);
-
-    // アプリケーション起動時の処理
+    // 復元
     window.addEventListener("load", () => {
-      // 以前のタイマー状態を復元
       const storedData = JSON.parse(localStorage.getItem("timerData"));
-      if (storedData && storedData.endTime > Date.now()) {
-        phase = storedData.phase - 1;
-        const remaining = storedData.endTime - Date.now();
-        timeoutId = setTimeout(handleTimerEnd, remaining);
-        container.className = `timer-container active-phase${storedData.phase}`;
-        maintainWakeLock();
+      if (storedData) {
+        startTimer(storedData.startTime);
       }
     });
 
-    // 画面の表示/非表示状態の変更時
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
-        // 画面が表示状態に戻った時、タイマーを正確な時間で更新
         const storedData = JSON.parse(localStorage.getItem("timerData"));
-        if (storedData && storedData.endTime > Date.now()) {
-          clearTimeout(timeoutId);
-          timeoutId = setTimeout(
-            handleTimerEnd,
-            storedData.endTime - Date.now()
-          );
-          maintainWakeLock();
+        if (storedData) {
+          clearTimeout(timerId);
+          startTimer(storedData.startTime);
         }
       }
     });
